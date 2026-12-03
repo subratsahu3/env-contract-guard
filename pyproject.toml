@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "env-contract-guard"
+version = "0.1.0"
+description = "AST-driven environment variable contract extractor and .env / Dockerfile drift verifier"
+readme = "README.md"
+authors = [{ name = "Subrat Sahu", email = "subratsahu195@gmail.com" }]
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.scripts]
+env-contract-guard = "env_contract_guard.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

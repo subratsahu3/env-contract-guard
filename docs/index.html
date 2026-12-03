@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Env Contract Guard — AST .env &amp; Dockerfile Drift Verifier</title>
+  <style>
+    :root {
+      --bg: #070b14; --panel: #101829; --panel-2: #162138; --border: #253452;
+      --text: #e6edf7; --muted: #8ea2c2; --accent: #38bdf8; --green: #2ec4b6;
+      --amber: #ffd166; --red: #ff4d6d;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: radial-gradient(circle at top left, #132542, var(--bg) 55%); color: var(--text); min-height: 100vh; }
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 20px 24px 48px; }
+    nav { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .brand { font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; gap: 10px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 12px var(--amber); }
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; }
+    .nav-link, .btn-ghost { color: var(--text); text-decoration: none; font-size: 0.84rem; font-weight: 600; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+    .nav-link:hover, .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .btn { background: linear-gradient(135deg, #38bdf8, #2ec4b6); color: #04101d; font-weight: 700; border: none; border-radius: 8px; padding: 8px 14px; font-size: 0.85rem; cursor: pointer; }
+    h1 { margin: 0 0 6px; font-size: 1.85rem; }
+    .sub { color: var(--muted); font-size: 0.92rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 18px; }
+    @media (max-width: 960px) { .grid-3 { grid-template-columns: 1fr; } }
+    .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-top: 16px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 10px 28px rgba(0,0,0,0.28); }
+    .title { font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    textarea { width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; resize: vertical; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 18px 0; }
+    .kpi-lbl { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.06em; }
+    .kpi-val { font-size: 1.8rem; font-weight: 800; margin-top: 4px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .sev-ERROR { background: rgba(255,77,109,0.16); color: var(--red); border: 1px solid rgba(255,77,109,0.45); }
+    .sev-WARNING { background: rgba(255,209,102,0.16); color: var(--amber); border: 1px solid rgba(255,209,102,0.45); }
+    .sev-OK { background: rgba(46,196,182,0.15); color: var(--green); border: 1px solid rgba(46,196,182,0.45); }
+    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <div class="brand"><span class="dot"></span><span>ENV CONTRACT GUARD</span></div>
+      <div class="nav-links">
+        <button class="btn-ghost" id="btn-preset-drift" type="button">Load Drift Trap Sample</button>
+        <button class="btn-ghost" id="btn-preset-clean" type="button">Load Clean Contract</button>
+        <a class="nav-link" href="https://github.com/subratsahu3/env-contract-guard" target="_blank" rel="noopener">GitHub Repo</a>
+        <a class="nav-link" href="https://subratsahu3.github.io/" target="_blank" rel="noopener">Author Portal</a>
+      </div>
+    </nav>
+
+    <h1>Static <span class="mono">.env</span> &amp; Dockerfile Contract Drift Verifier</h1>
+    <div class="sub">Paste Python/JS/TS source code alongside <span class="mono">.env.example</span> and <span class="mono">Dockerfile</span> to detect missing keys, silent type traps, and generate a clean typed contract without leaking secret values.</div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="title"><span>Source Code (Python / JS / TS)</span></div>
+        <textarea id="code-in" rows="9"></textarea>
+      </div>
+      <div class="card">
+        <div class="title"><span>.env.example / .env</span></div>
+        <textarea id="env-in" rows="9"></textarea>
+      </div>
+      <div class="card">
+        <div class="title"><span>Dockerfile (ENV / ARG)</span></div>
+        <textarea id="docker-in" rows="9"></textarea>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpi-grid"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="title"><span>Contract Drift Findings</span><button class="btn" id="btn-scan" type="button">Verify Contract</button></div>
+        <table>
+          <thead><tr><th>Severity</th><th>Kind</th><th>Location</th><th>Diagnostic</th></tr></thead>
+          <tbody id="findings-body"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="title"><span>Auto-Generated <span class="mono">.env.example</span></span><button class="btn-ghost" id="btn-copy" type="button">Copy</button></div>
+        <textarea id="generated-out" rows="11" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function inferType(wrapper, name) {
+      if (wrapper === 'int' || name === 'PORT' || name.endsWith('_PORT') || name.endsWith('_TIMEOUT')) return 'int';
+      if (wrapper === 'float') return 'float';
+      if (wrapper === 'bool' || name.startsWith('ENABLE_') || name.endsWith('_ENABLED')) return 'bool';
+      if (name.endsWith('_URL') || name.endsWith('_URI')) return 'url';
+      return 'str';
+    }
+
+    function extractCodeRefs(code) {
+      const refs = [];
+      const lines = code.split(/\r?\n/);
+      lines.forEach((line, idx) => {
+        const ln = idx + 1;
+        const pyGet = /(?:(int|float|bool)\s*\(\s*)?os\.(?:getenv|environ\.get)\(\s*['"]([A-Z0-9_]+)['"](?:\s*,\s*['"]([^'"]*)['"])?/g;
+        let m;
+        while ((m = pyGet.exec(line)) !== null) {
+          refs.push({ name: m[2], line: ln, type: inferType(m[1] || '', m[2]), required: m[3] === undefined, defaultVal: m[3] ?? '' });
+        }
+        const pySub = /(?:(int|float|bool)\s*\(\s*)?os\.environ\[\s*['"]([A-Z0-9_]+)['"]\s*\]/g;
+        while ((m = pySub.exec(line)) !== null) {
+          refs.push({ name: m[2], line: ln, type: inferType(m[1] || '', m[2]), required: true, defaultVal: '' });
+        }
+        const jsEnv = /(?:process\.env|import\.meta\.env)\.([A-Z][A-Z0-9_]*)/g;
+        while ((m = jsEnv.exec(line)) !== null) {
+          refs.push({ name: m[1], line: ln, type: inferType('', m[1]), required: true, defaultVal: '' });
+        }
+      });
+      return refs;
+    }
+
+    function parseEnvText(text) {
+      const map = new Map();
+      text.split(/\r?\n/).forEach((line, idx) => {
+        const s = line.trim();
+        if (!s || s.startsWith('#')) return;
+        const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/);
+        if (m) map.set(m[1], { raw: m[2], line: idx + 1 });
+      });
+      return map;
+    }
+
+    function parseDockerText(text) {
+      const map = new Map();
+      text.split(/\r?\n/).forEach((line, idx) => {
+        const m = line.match(/^\s*(?:ENV|ARG)\s+([A-Z][A-Z0-9_]*)(?:\s*=\s*(.*)|\s+(.*))?$/);
+        if (m) map.set(m[1], { raw: (m[2] ?? m[3] ?? '').trim(), line: idx + 1 });
+      });
+      return map;
+    }
+
+    function unquote(raw) {
+      const s = raw.trim();
+      if (s.length >= 2 && ((s[0] === '"' && s[s.length - 1] === '"') || (s[0] === "'" && s[s.length - 1] === "'"))) {
+        const inner = s.slice(1, -1);
+        return { val: inner, ws: inner !== inner.trim() };
+      }
+      return { val: s, ws: raw.replace(/\r?\n$/, '') !== raw.trim() };
+    }
+
+    function validateValue(name, raw, expectedType, loc) {
+      const out = [];
+      const { val, ws } = unquote(raw);
+      if (ws && val) {
+        out.push({ severity: 'ERROR', kind: 'TRAILING_WHITESPACE', loc, msg: `Value for ${name} has leading/trailing whitespace (silent parse trap).` });
+      }
+      const cleaned = val.trim();
+      if (!cleaned) return out;
+      if (expectedType === 'int' && !/^-?\d+$/.test(cleaned)) {
+        out.push({ severity: 'ERROR', kind: 'TYPE_MISMATCH', loc, msg: `${name} expects an integer, got non-numeric value.` });
+      } else if (expectedType === 'float' && Number.isNaN(Number(cleaned))) {
+        out.push({ severity: 'ERROR', kind: 'TYPE_MISMATCH', loc, msg: `${name} expects a float, got non-numeric value.` });
+      } else if (expectedType === 'bool' && ['false', '0', 'no', 'off'].includes(cleaned.toLowerCase())) {
+        out.push({ severity: 'WARNING', kind: 'BOOL_TRUTHINESS_TRAP', loc, msg: `${name}='${cleaned}' — Python bool(os.getenv(...)) treats non-empty strings as True!` });
+      } else if (expectedType === 'url' && !/^(https?|postgres(ql)?|redis|sqlite):\/\//.test(cleaned)) {
+        out.push({ severity: 'WARNING', kind: 'INVALID_URL_SCHEME', loc, msg: `${name} expects a URL with scheme (http/https/postgres/redis).` });
+      }
+      return out;
+    }
+
+    function runAudit() {
+      const refs = extractCodeRefs(document.getElementById('code-in').value);
+      const envMap = parseEnvText(document.getElementById('env-in').value);
+      const dockMap = parseDockerText(document.getElementById('docker-in').value);
+
+      const codeMap = new Map();
+      for (const r of refs) {
+        const prev = codeMap.get(r.name);
+        if (!prev) codeMap.set(r.name, { ...r });
+        else {
+          if (r.type !== 'str') prev.type = r.type;
+          prev.required = prev.required || r.required;
+        }
+      }
+
+      const findings = [];
+      for (const [name, info] of Array.from(codeMap.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+        if (!envMap.has(name) && !dockMap.has(name)) {
+          findings.push({
+            severity: info.required ? 'ERROR' : 'WARNING',
+            kind: 'MISSING_FROM_CONTRACT',
+            loc: `.env.example`,
+            msg: `${name} (${info.type}) is read at line ${info.line} but missing from .env.example and Dockerfile.`
+          });
+        }
+        if (envMap.has(name)) {
+          const e = envMap.get(name);
+          findings.push(...validateValue(name, e.raw, info.type, `.env.example:${e.line}`));
+        }
+        if (dockMap.has(name) && dockMap.get(name).raw) {
+          const d = dockMap.get(name);
+          findings.push(...validateValue(name, d.raw, info.type, `Dockerfile:${d.line}`));
+        }
+      }
+
+      for (const [name, e] of envMap.entries()) {
+        if (!codeMap.has(name)) {
+          findings.push({
+            severity: 'WARNING',
+            kind: 'UNUSED_ENV_VAR',
+            loc: `.env.example:${e.line}`,
+            msg: `${name} is declared in .env.example but never referenced in source code.`
+          });
+        }
+      }
+
+      const errors = findings.filter(f => f.severity === 'ERROR').length;
+      const warnings = findings.filter(f => f.severity === 'WARNING').length;
+
+      document.getElementById('kpi-grid').innerHTML = [
+        ['Code Variables', codeMap.size, 'Extracted from AST/regex', 'var(--accent)'],
+        ['.env Keys', envMap.size, `${dockMap.size} Dockerfile ENV/ARG`, 'var(--green)'],
+        ['Errors', errors, 'Blocking contract violations', errors ? 'var(--red)' : 'var(--green)'],
+        ['Warnings', warnings, 'Truthiness / unused drift', warnings ? 'var(--amber)' : 'var(--green)']
+      ].map(([l, v, s, c]) => `<div class="card"><div class="kpi-lbl">${l}</div><div class="kpi-val" style="color:${c}">${v}</div><div class="sub">${s}</div></div>`).join('');
+
+      document.getElementById('findings-body').innerHTML = findings.length
+        ? findings.map(f => `<tr><td><span class="badge sev-${f.severity}">${f.severity}</span></td><td class="mono">${f.kind}</td><td class="mono">${f.loc}</td><td>${f.msg}</td></tr>`).join('')
+        : `<tr><td colspan="4"><span class="badge sev-OK">PASS</span> Zero environment contract drift detected.</td></tr>`;
+
+      const genLines = ['# Generated by env-contract-guard'];
+      for (const [name, info] of Array.from(codeMap.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+        genLines.push(`# type=${info.type} (${info.required ? 'required' : 'optional'}) @ line ${info.line}`);
+        genLines.push(`${name}=${info.defaultVal}`);
+      }
+      document.getElementById('generated-out').value = genLines.join('\n') + '\n';
+    }
+
+    function loadPreset(kind) {
+      if (kind === 'clean') {
+        document.getElementById('code-in').value = `import os\nPORT = int(os.getenv("PORT", "8080"))\nDATABASE_URL = os.environ["DATABASE_URL"]\n`;
+        document.getElementById('env-in').value = `PORT=8080\nDATABASE_URL=postgres://localhost:5432/app\n`;
+        document.getElementById('docker-in').value = `ENV PORT=8080\n`;
+      } else {
+        document.getElementById('code-in').value = `import os\nPORT = int(os.getenv("APP_PORT", "8000"))\nDB_URL = os.environ["DATABASE_URL"]\nDEBUG = bool(os.getenv("ENABLE_DEBUG"))\nconst api = process.env.STRIPE_WEBHOOK_SECRET;\n`;
+        document.getElementById('env-in').value = `APP_PORT="8080 "\nENABLE_DEBUG=false\nLEGACY_UNUSED_KEY=abc\n`;
+        document.getElementById('docker-in').value = `ARG APP_PORT=invalid_port\n`;
+      }
+      runAudit();
+    }
+
+    document.getElementById('btn-scan').addEventListener('click', runAudit);
+    document.getElementById('btn-preset-drift').addEventListener('click', () => loadPreset('drift'));
+    document.getElementById('btn-preset-clean').addEventListener('click', () => loadPreset('clean'));
+    document.getElementById('btn-copy').addEventListener('click', () => {
+      navigator.clipboard?.writeText(document.getElementById('generated-out').value);
+    });
+    ['code-in', 'env-in', 'docker-in'].forEach(id => document.getElementById(id).addEventListener('input', runAudit));
+    loadPreset('drift');
+  </script>
+</body>
+</html>
