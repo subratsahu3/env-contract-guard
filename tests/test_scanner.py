@@ -49,3 +49,27 @@ def test_cli_strict_gate_returns_2_on_errors(tmp_path: Path, capsys) -> None:
     assert rc == 2
     out = json.loads(capsys.readouterr().out)
     assert out["error_count"] == 1
+
+
+def test_clean_repo_dockerfile_js_and_cli_missing_path(tmp_path: Path) -> None:
+    (tmp_path / "frontend.ts").write_text(
+        "const api = import.meta.env.VITE_API_URL;\nconst key = process.env.SERVICE_TOKEN;\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "Dockerfile").write_text(
+        "FROM python:3.12\nENV SERVICE_PORT=8080\nARG BUILD_ENV\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".env.example").write_text(
+        "VITE_API_URL=https://example.com\nSERVICE_TOKEN=demo\nSERVICE_PORT=8080\nBUILD_ENV=prod\n",
+        encoding="utf-8",
+    )
+    rep = scan_repository(tmp_path)
+    assert rep.error_count == 0
+    assert {"VITE_API_URL", "SERVICE_TOKEN"}.issubset(set(rep.code_vars))
+    assert "SERVICE_PORT" in rep.dockerfile_vars
+
+    emitted = tmp_path / "out.env"
+    assert main(["scan", str(tmp_path), "--strict", "--emit-env-example", str(emitted)]) == 0
+    assert emitted.exists()
+    assert main(["scan", str(tmp_path / "missing_dir")]) == 1
