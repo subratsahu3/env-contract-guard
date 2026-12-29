@@ -5,3 +5,9 @@ __pycache__/
 dist/
 build/
 .venv/
+
+# Security & cache hygiene
+.env
+.env.*
+!.env.example
+security-artifacts/
